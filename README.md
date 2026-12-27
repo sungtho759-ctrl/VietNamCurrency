@@ -8,7 +8,8 @@
   chứng. Mỗi mệnh giá có 2 ảnh mẫu; mô hình màu học từ tập train.
 - **Học sâu – YOLO11n:** huấn luyện trên cùng tập train.
 
-Bộ dữ liệu Roboflow gốc không có tờ 500 đồng; nhóm tự chụp thêm ảnh tờ 500 và dùng cho cả hai phương pháp (xem mục
+Bộ dữ liệu gốc là [Vietnamese Currency](https://universe.roboflow.com/money-wnra1/vietnamese-currency-lgi9i-2rgsg/dataset/1)
+(tác giả: money, Roboflow Universe, phiên bản 1, giấy phép CC BY 4.0). Bộ này không có tờ 500 đồng; nhóm tự chụp thêm ảnh tờ 500 và dùng cho cả hai phương pháp (xem mục
 **Ghi chú về dữ liệu**).
 
 Hai phương pháp được so sánh cạnh nhau trên giao diện web **VND Vision AI**, và kết hợp với nhau (YOLO định vị, SIFT +
@@ -400,8 +401,8 @@ So với mô hình 9 lớp trước khi thêm tờ 500 (cùng 219 ảnh test): F
 - **Lỗi tên lớp:** trong `_annotations.coco.json`, `category_id` 1–9 thực chất ứng với tên mệnh giá **sắp theo thứ
   tự chuỗi** (1000, 10000, 100000, 2000, 20000, 200000, 5000, 50000, 500000). `src/evaluate_sift.py` đã tự sửa ánh
   xạ này; chương trình khác dùng bộ dữ liệu cũng cần sửa tương tự (xem `results/figures/label_check.jpg`).
-- **Rò rỉ dữ liệu:** Roboflow chia ngẫu nhiên các khung hình liên tiếp và bản tăng cường của cùng ảnh gốc vào cả ba
-  tập. `build_templates.py` loại mọi ảnh train có mã dHash 256 bit cách ảnh valid/test bất kỳ ≤ 70 bit trước khi tạo ảnh
+- **Rò rỉ dữ liệu:** Roboflow chia ngẫu nhiên các khung hình liên tiếp và các bản sao, bản lật của cùng một ảnh (có sẵn
+  trong dữ liệu; phiên bản này không áp dụng tăng cường khi xuất) vào cả ba tập. `build_templates.py` loại mọi ảnh train có mã dHash 256 bit cách ảnh valid/test bất kỳ ≤ 70 bit trước khi tạo ảnh
   mẫu và mô hình màu (còn 559/1.537 ảnh train). Rò rỉ giữa valid và test được kiểm tra riêng ở mục dưới.
 - **Tờ 500 đồng:** bộ dữ liệu gốc không có tờ 500, nên nhóm tự chụp 114 ảnh **một tờ** trong 11
   lượt (mỗi lượt một nền / ánh sáng), một số ảnh chụp chung với tờ khác. Ảnh được thu về 640×640 như ảnh Roboflow, khung
@@ -423,8 +424,9 @@ python src/evaluate_clean.py                               # -> results/clean_te
 python src/tune_thresholds.py --split valid --bo-trung-test   # dò lại tham số trên valid không trùng test (~17 phút)
 ```
 
-Một ảnh test bị coi là **rò rỉ** khi cùng ảnh gốc (trường `extra.name` của Roboflow) với một ảnh valid/train, hoặc mã
-dHash cách một ảnh valid (kể cả bản lật) ≤ 70 bit. Kết quả: **133/219 ảnh test rò rỉ**, chỉ **85 ảnh (237 tờ) sạch**;
+Một ảnh test bị coi là **rò rỉ** khi cùng tên ảnh gốc (trường `extra.name` của Roboflow) với một ảnh valid/train, hoặc
+mã dHash cách một ảnh valid (kể cả bản lật) ≤ 70 bit. Trùng tên không luôn là trùng ảnh: trong 18 ảnh test trùng tên với
+ảnh train, 12 ảnh là cùng một ảnh hoặc bản lật, 6 ảnh là tờ tiền khác. Kết quả: **133/219 ảnh test rò rỉ**, chỉ **85 ảnh (237 tờ) sạch**;
 theo chiều ngược lại, 209/439 ảnh valid gần trùng test. `evaluate_clean.py` lọc lại các file dự đoán có sẵn,
 không chạy lại mô hình.
 
