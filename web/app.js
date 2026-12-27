@@ -21,7 +21,7 @@ const state = {
   last: { sift: null, yolo: null, hybrid: null },  // kết quả gần nhất của mỗi phương pháp
   busy: { sift: false, yolo: false, hybrid: false },
   stream: null,
-  live: false,
+  live: null,                                    // nguồn đang nhận diện liên tục: null, "camera" hoặc "video"
   loops: new Set(),                              // các vòng nhận diện liên tục đang chạy
   sourceLabel: "",
   input: null,                                   // ảnh gần nhất {blob, bitmap, label, id}: chạy lại khi đổi mục
@@ -60,18 +60,20 @@ async function loadInfo() {
 }
 
 /* ------------------------------------------------------------------ Tabs */
+const INPUT_TABS = ["camera", "upload", "video"];
 function selectTab(which) {
-  for (const t of ["camera", "upload"]) {
+  for (const t of INPUT_TABS) {
     $(`tab-${t}`).setAttribute("aria-selected", String(t === which));
     $(`pane-${t}`).hidden = t !== which;
   }
-  if (which !== "camera") setLive(false);
+  if (which !== "camera" && state.live === "camera") setLive(null);
+  if (which !== "video") clip.pause();
 }
-$("tab-camera").onclick = () => selectTab("camera");
-$("tab-upload").onclick = () => selectTab("upload");
+for (const t of INPUT_TABS) $(`tab-${t}`).onclick = () => selectTab(t);
 document.querySelector(".tabs").addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-    const next = $("tab-camera").getAttribute("aria-selected") === "true" ? "upload" : "camera";
+    const i = INPUT_TABS.findIndex((t) => $(`tab-${t}`).getAttribute("aria-selected") === "true");
+    const next = INPUT_TABS[(i + (e.key === "ArrowRight" ? 1 : INPUT_TABS.length - 1)) % INPUT_TABS.length];
     selectTab(next);
     $(`tab-${next}`).focus();
   }
@@ -84,7 +86,7 @@ function selectView(view) {
     $(`view-tab-${v}`).setAttribute("aria-selected", String(v === view));
     $(`view-${v}`).hidden = v !== view;
   }
-  if (state.live) setLive(true);  // chuyển các vòng nhận diện liên tục sang mục mới
+  if (state.live) setLive(state.live);  // chuyển các vòng nhận diện liên tục sang mục mới
   else if (state.input && state.done[view] !== state.input.id) rerun();
 }
 function rerun() {
@@ -185,11 +187,10 @@ function drawBoxes(el, bitmap, data, items) {
 function render(key, data, bitmap) {
   const el = METHODS[key].el;
   el.dataset.state = "done";
-  drawBoxes(el, bitmap, data, data.notes.map((n, i) => (
-    { quad: n.quad, text: `${i + 1}. ${vnd(n.label)}`, color: NOTE_COLOR[n.label] || "#0f766e" })));
+  drawBoxes(el, bitmap, data, data.notes.map((n) => (
+    { quad: n.quad, text: vnd(n.label), color: NOTE_COLOR[n.label] || "#0f766e" })));
 
   setMetric(el, "count", `${data.notes.length} tờ`);
-  setMetric(el, "total", vnd(data.total));
   setMetric(el, "ms", fmtMs(data.ms));
   const ol = el.querySelector(".notes");
   ol.innerHTML = "";
@@ -197,9 +198,9 @@ function render(key, data, bitmap) {
     ol.innerHTML = `<li class="empty">Không tìm thấy tờ tiền nào</li>`;
     return;
   }
-  data.notes.forEach((n, i) => {
+  data.notes.forEach((n) => {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="idx" style="background:${NOTE_COLOR[n.label] || "#0f766e"}">${i + 1}</span>`
+    li.innerHTML = `<span class="dot" style="background:${NOTE_COLOR[n.label] || "#0f766e"}"></span>`
       + `<span class="val">${vnd(n.label)}</span><span class="ev">${n.evidence}</span>`;
     ol.appendChild(li);
   });
@@ -238,8 +239,8 @@ function renderHybrid(data, bitmap) {
   const el = HYBRID_EL;
   el.dataset.state = "done";
   // Khung nét đứt: mệnh giá không do SIFT + màu xác nhận (theo YOLO hoặc "?")
-  drawBoxes(el, bitmap, data, data.notes.map((n, i) => ({
-    quad: n.quad, text: `${i + 1}. ${n.label ? vnd(n.label) : "?"}`,
+  drawBoxes(el, bitmap, data, data.notes.map((n) => ({
+    quad: n.quad, text: n.label ? vnd(n.label) : "?",
     color: n.label ? NOTE_COLOR[n.label] || "#0f766e" : UNSURE_COLOR,
     dashed: !n.source.startsWith("sift"),
   })));
@@ -247,7 +248,6 @@ function renderHybrid(data, bitmap) {
   const known = data.notes.filter((n) => n.label);
   const unsure = data.notes.length - known.length;
   setMetric(el, "count", `${known.length} tờ` + (unsure ? ` + ${unsure} ?` : ""));
-  setMetric(el, "total", vnd(data.total));
   setMetric(el, "ms", fmtMs(data.ms));
   el.querySelector('[data-k="ms"]').title = `YOLO ${data.ms_yolo} ms · SIFT + màu ${data.ms_sift} ms`;
 
@@ -271,7 +271,7 @@ function renderHybrid(data, bitmap) {
     ol.innerHTML = `<li class="empty">Không tìm thấy tờ tiền nào</li>`;
     return;
   }
-  data.notes.forEach((n, i) => {
+  data.notes.forEach((n) => {
     const [badge, cls] = SOURCE[n.source];
     const yolo = n.yolo_label ? `YOLO: ${vnd(n.yolo_label)} (${n.yolo_conf.toFixed(2)})` : "";
     let ev;
@@ -281,13 +281,13 @@ function renderHybrid(data, bitmap) {
     } else if (n.source === "sift_full") {
       ev = n.evidence;
     } else {
-      // Theo YOLO: SIFT thấy hoa văn tờ tiền nhưng chưa chắc mệnh giá. "?": nhãn YOLO chỉ để tham khảo, không cộng
+      // Theo YOLO: SIFT thấy hoa văn tờ tiền nhưng chưa chắc mệnh giá. "?": nhãn YOLO chỉ để tham khảo
       ev = n.source === "yolo" ? `${n.evidence} · ${yolo}` : `SIFT + màu chưa kết luận · ${yolo.replace("YOLO:", "YOLO đoán")}`;
     }
     const color = n.label ? NOTE_COLOR[n.label] || "#0f766e" : UNSURE_COLOR;
     const li = document.createElement("li");
     if (n.agree === false) li.className = "disagree";
-    li.innerHTML = `<span class="idx" style="background:${color}">${i + 1}</span>`
+    li.innerHTML = `<span class="dot" style="background:${color}"></span>`
       + `<span class="val">${n.label ? vnd(n.label) : "?"}</span><span class="badge ${cls}">${badge}</span>`
       + `<span class="ev">${ev}</span>`;
     ol.appendChild(li);
@@ -298,7 +298,7 @@ function renderError(key, msg, bitmap) {
   const el = elOf(key);
   el.dataset.state = "error";
   if (bitmap) drawImageOnly(el, bitmap);
-  for (const k of ["count", "total", "ms"]) setMetric(el, k, "—");
+  for (const k of ["count", "ms"]) setMetric(el, k, "—");
   if (key === "hybrid") $("hybrid-summary").innerHTML = "";
   el.querySelector(".notes").innerHTML = `<li class="error">${msg}</li>`;
 }
@@ -309,7 +309,8 @@ function setMetric(el, k, v) {
 
 function summary(d) {
   if (!d) return "<b>—</b>";
-  return `<b>${vnd(d.total)}</b><small>${d.notes.length} tờ</small>`;
+  const labels = [...new Set(d.notes.map((n) => n.label))].sort((a, b) => a - b);
+  return `<b>${d.notes.length} tờ</b><small>${labels.map(vnd).join(", ")}</small>`;
 }
 
 function updateCompare() {
@@ -335,12 +336,16 @@ const dz = $("dropzone");
 $("file").addEventListener("change", (e) => e.target.files[0] && useFile(e.target.files[0]));
 $("btn-pick").onclick = () => $("file").click();
 dz.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
-for (const ev of ["dragenter", "dragover"]) dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("drag"); });
-for (const ev of ["dragleave", "drop"]) dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("drag"); });
-dz.addEventListener("drop", (e) => {
-  const f = [...e.dataTransfer.files].find((x) => x.type.startsWith("image/"));
-  if (f) useFile(f);
-});
+// Kéo thả tệp có kiểu bắt đầu bằng `type` vào phần tử el
+function bindDrop(el, type, use) {
+  for (const ev of ["dragenter", "dragover"]) el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.add("drag"); });
+  for (const ev of ["dragleave", "drop"]) el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.remove("drag"); });
+  el.addEventListener("drop", (e) => {
+    const f = [...e.dataTransfer.files].find((x) => x.type.startsWith(type));
+    if (f) use(f);
+  });
+}
+bindDrop(dz, "image/", useFile);
 window.addEventListener("paste", (e) => {
   const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
   if (f) { selectTab("upload"); useFile(f); }
@@ -387,6 +392,65 @@ function toJpeg(source, quality = 0.85) {
   return new Promise((r) => c.toBlob(r, "image/jpeg", quality));
 }
 
+/* ------------------------------------------------------------------ Video */
+// Video được phát ngay trong trình duyệt, không tải lên máy chủ: đang phát thì nhận diện liên tục trên khung hình mới
+// nhất (như camera); tạm dừng, tua hoặc hết video thì nhận diện đúng khung hình đang đứng.
+const clip = $("clip");
+const vdz = $("video-dropzone");
+let clipName = "", clipUrl = "", clipPending = false;
+const fmtTime = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+
+$("video-file").addEventListener("change", (e) => {
+  if (e.target.files[0]) useVideo(e.target.files[0]);
+  e.target.value = "";  // chọn lại đúng tệp cũ vẫn có tác dụng
+});
+$("btn-pick-video").onclick = () => $("video-file").click();
+vdz.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("video-file").click(); } });
+bindDrop(vdz, "video/", useVideo);
+bindDrop($("clip-stage"), "video/", useVideo);
+
+function useVideo(file) {
+  setLive(null);
+  if (clipUrl) URL.revokeObjectURL(clipUrl);
+  clipUrl = URL.createObjectURL(file);
+  clipName = file.name;
+  $("video-name").textContent = file.name;
+  $("video-hint").textContent = VIDEO_HINT;
+  vdz.hidden = true;
+  $("clip-stage").hidden = false;
+  clip.src = clipUrl;
+  clip.play().catch(() => {});  // không tự phát được thì người dùng bấm nút phát; tệp hỏng: xem clip.onerror
+}
+const VIDEO_HINT = $("video-hint").textContent;
+
+clip.addEventListener("error", () => {
+  setLive(null);
+  $("clip-stage").hidden = true;
+  vdz.hidden = false;
+  $("video-hint").textContent = `Trình duyệt không đọc được "${clipName}". Hãy dùng MP4 (H.264) hoặc WebM.`;
+});
+clip.addEventListener("playing", () => setLive("video"));
+clip.addEventListener("pause", () => {
+  if (state.live === "video") setLive(null);
+  recognizeClipFrame();
+});
+clip.addEventListener("seeked", recognizeClipFrame);
+
+// Khung hình đang đứng: chờ lần nhận diện trước xong; tua nhiều lần liên tiếp chỉ nhận diện vị trí cuối
+async function recognizeClipFrame() {
+  if (clipPending) return;
+  clipPending = true;
+  try {
+    while (anyBusy() || clip.seeking) await sleep(50);
+    if (!clip.paused || clip.error || $("pane-video").hidden) return;
+    const at = clip.currentTime;
+    const f = await grabFrame(clip);
+    if (f && clip.paused) recognizeBoth(f.blob, f.bitmap, `Video: ${clipName} · ${fmtTime(at)}`);
+  } finally {
+    clipPending = false;
+  }
+}
+
 /* ------------------------------------------------------------------ Camera */
 const video = $("video");
 
@@ -416,7 +480,7 @@ async function startCamera(deviceId) {
 }
 
 function stopCamera() {
-  setLive(false);
+  if (state.live === "camera") setLive(null);
   if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
   state.stream = null;
   video.srcObject = null;
@@ -436,12 +500,12 @@ $("sel-camera").onchange = (e) => startCamera(e.target.value);
 $("btn-cam-start").onclick = () => startCamera();
 $("btn-cam-stop").onclick = stopCamera;
 
-// Khung hình hiện tại (cả khung, hoặc chỉ vùng trong khung căn chỉnh)
-async function grabFrame() {
-  const w = video.videoWidth, h = video.videoHeight;
+// Khung hình hiện tại của camera hoặc video (camera: cả khung, hoặc chỉ vùng trong khung căn chỉnh)
+async function grabFrame(source) {
+  const w = source.videoWidth, h = source.videoHeight;
   if (!w || !h) return null;
   let sx = 0, sy = 0, sw = w, sh = h;
-  if ($("chk-roi").checked) {
+  if (source === video && $("chk-roi").checked) {
     // Khung căn chỉnh: rộng 72% vùng hiển thị, tỷ lệ 2,25 : 1, ở giữa (xem .guide trong style.css), nới thêm 8%
     const stage = $("cam-stage").getBoundingClientRect();
     const scale = Math.min(stage.width / w, stage.height / h);
@@ -451,9 +515,10 @@ async function grabFrame() {
     sx = (w - sw) / 2; sy = (h - sh) / 2;
   }
   const c = document.createElement("canvas");
-  c.width = Math.round(sw);
-  c.height = Math.round(sh);
-  c.getContext("2d").drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const k = Math.min(1, MAX_SEND_SIDE / Math.max(sw, sh));  // video điện thoại có thể tới 4K
+  c.width = Math.round(sw * k);
+  c.height = Math.round(sh * k);
+  c.getContext("2d").drawImage(source, sx, sy, sw, sh, 0, 0, c.width, c.height);
   const bitmap = await createImageBitmap(c);
   const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
   return { blob, bitmap };
@@ -461,23 +526,25 @@ async function grabFrame() {
 
 $("btn-snap").onclick = async () => {
   if (anyBusy()) return;
-  const f = await grabFrame();
+  const f = await grabFrame(video);
   if (f) recognizeBoth(f.blob, f.bitmap, "Ảnh chụp từ camera");
 };
 
 // Nhận diện liên tục: mỗi phương pháp của mục đang mở lấy khung hình mới nhất ngay khi xong lần trước, nên YOLO
 // (nhanh) cập nhật nhiều lần trong lúc SIFT (chậm) xử lý một khung – thấy rõ chênh lệch tốc độ.
-function setLive(on) {
-  state.live = on && !!state.stream;
-  $("chk-live").checked = state.live;
-  $("live-badge").hidden = !state.live;
-  $("btn-snap").disabled = !state.stream || state.live;
+// source: "camera", "video" hoặc null (dừng)
+function setLive(source) {
+  state.live = source === "camera" && !state.stream ? null : source;
+  const cam = state.live === "camera";
+  $("chk-live").checked = cam;
+  $("live-badge").hidden = !cam;
+  $("btn-snap").disabled = !state.stream || cam;
   if (state.live) {
-    $("result-source").textContent = "Camera · nhận diện liên tục";
+    $("result-source").textContent = cam ? "Camera · nhận diện liên tục" : `Video: ${clipName} · đang phát`;
     for (const k of activeKeys()) liveLoop(k);
   }
 }
-$("chk-live").onchange = (e) => setLive(e.target.checked);
+$("chk-live").onchange = (e) => setLive(e.target.checked ? "camera" : null);
 
 async function liveLoop(key) {
   if (state.loops.has(key)) return;  // vòng của phương pháp này vẫn đang chạy (đổi mục qua lại nhanh)
@@ -486,7 +553,7 @@ async function liveLoop(key) {
     // Dừng khi tắt nhận diện liên tục hoặc chuyển sang mục không có phương pháp này
     while (state.live && activeKeys().includes(key)) {
       if (state.busy[key]) { await sleep(50); continue; }
-      const f = await grabFrame();
+      const f = await grabFrame(state.live === "video" ? clip : video);
       if (!f) { await sleep(100); continue; }
       await recognize(key, f.blob, f.bitmap);
       await sleep(key === "yolo" ? 60 : 150);  // nhường máy chủ / trình duyệt
@@ -497,6 +564,6 @@ async function liveLoop(key) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-document.addEventListener("visibilitychange", () => { if (document.hidden) setLive(false); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { setLive(null); clip.pause(); } });
 
 loadInfo();

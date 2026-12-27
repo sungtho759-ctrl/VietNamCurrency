@@ -52,7 +52,7 @@ giác tự cắt).
 như các bản cũ), cùng ngưỡng tin cậy 0,35 và NMS không phân lớp chọn trên valid. Tên lớp và stride đọc từ metadata mà
 ultralytics ghi vào tệp ONNX.
 
-So sánh trên 229 ảnh `data/dataset/test/` + 5 ảnh `data/test_images/` (234 ảnh): **234/234 ảnh cùng số khung, cùng mệnh giá, tọa độ
+So sánh trên 229 ảnh `data/dataset/test/` + 5 ảnh `data/test_images/` lúc đo (234 ảnh): **234/234 ảnh cùng số khung, cùng mệnh giá, tọa độ
 lệch 0,00 px** so với `best.pt`. Các chỉ số YOLO trong README vì vậy vẫn đúng cho bản trên Vercel. Đổi lại `cv2.dnn`
 chậm hơn: ~0,2–0,3 s/ảnh trên CPU i5-12450H (PyTorch 0,10 s, onnxruntime 0,09 s).
 
@@ -103,7 +103,7 @@ Chạy các lệnh trong thư mục dự án. CLI tải lên đúng những tệ
 
 - Mở `https://<tên-dự-án>.vercel.app/api/info`: phải có `"yolo": true`, `"yolo_backend": "onnx"`,
   `"sift_templates": 20`, `"color_model": true`.
-- Mở trang chủ, chọn một ảnh mẫu: hai cột Truyền thống và YOLO11n đều hiện khung và tổng tiền.
+- Mở trang chủ, chọn một ảnh mẫu: hai cột Truyền thống và YOLO11n đều hiện khung và mệnh giá từng tờ.
 - Nếu lỗi, xem nhật ký ở **Project → Deployments → (bản triển khai) → Functions / Logs**: lỗi thiếu tệp (đường dẫn
   `data/…`, `results/…`) nghĩa là `includeFiles` hoặc `.vercelignore` chưa đúng; lỗi "exceeds the maximum size" nghĩa
   là gói hàm vượt 250 MB (kiểm tra `api/requirements.txt` không kéo thêm torch / onnxruntime / matplotlib).
@@ -127,7 +127,7 @@ tế…). YOLO chỉ được huấn luyện trên ảnh có tờ tiền nên kh
 cậy cao. Mục kết hợp vì vậy dùng cổng bằng chứng của `realtime.py`:
 
 - Khung YOLO chỉ được báo mệnh giá khi SIFT + màu xác nhận (ứng viên cùng mệnh giá, khung homography lệch ≤ 45° so với
-  hình chữ nhật, ≥ 8 cặp khớp hoặc ≥ 4 khi trùng nhãn YOLO). Chưa kết luận thì hiện "?" và không cộng vào tổng tiền.
+  hình chữ nhật, ≥ 8 cặp khớp hoặc ≥ 4 khi trùng nhãn YOLO). Chưa kết luận thì hiện "?".
 - Nhãn YOLO chỉ được dùng cho khung chưa kết luận khi SIFT đã thấy hoa văn tờ tiền (ứng viên bất kỳ mệnh giá với ≥ 8
   cặp khớp, khung gần chữ nhật) – `YOLO_LABEL_MIN_PATTERN` trong `src/web_app.py`.
 - Khi YOLO không thấy tờ nào, SIFT trên toàn ảnh cũng phải qua cổng (≥ 8 cặp khớp, khung ≤ 45°).
@@ -158,7 +158,8 @@ văn) hiện "?" thay vì lấy nhãn YOLO. Muốn có cả hai cần huấn luy
   trên máy thử, CPU của Vercel có thể chậm hơn nhưng vẫn xa giới hạn này.
 - **Quét trực tiếp từ camera:** chạy được vì trang có HTTPS (trình duyệt chỉ cho mở camera trên HTTPS hoặc localhost).
   Tuy nhiên mỗi khung hình là một yêu cầu qua mạng, nên "Nhận diện liên tục" chậm hơn nhiều so với chạy cục bộ và tiêu
-  tốn thời gian chạy hàm (gói Hobby có hạn mức hằng tháng). Nên dùng "Chụp & nhận diện" hoặc tải ảnh lên.
+  tốn thời gian chạy hàm (gói Hobby có hạn mức hằng tháng). Tab **Video** cũng vậy khi đang phát (tệp video không được
+  tải lên, chỉ gửi từng khung hình); tạm dừng thì chỉ nhận diện một khung. Nên dùng "Chụp & nhận diện" hoặc tải ảnh lên.
 - **Không có trạng thái:** mỗi yêu cầu có thể rơi vào một phiên bản hàm khác; ứng dụng không lưu gì giữa các yêu cầu
   nên không bị ảnh hưởng. Khóa `sift_lock` / `yolo_lock` chỉ có tác dụng trong một phiên bản.
 - **Công khai:** địa chỉ `*.vercel.app` ai có cũng mở được. Ảnh gửi lên chỉ được xử lý trong bộ nhớ, không lưu lại.

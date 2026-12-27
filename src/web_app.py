@@ -1,11 +1,11 @@
 """Giao diện web VND Vision AI: nhận diện mệnh giá bằng phương pháp truyền thống và YOLO11n để so sánh.
 
-Trình duyệt gửi cùng một ảnh (ảnh tải lên hoặc khung hình webcam) tới hai API chạy độc lập:
+Trình duyệt gửi cùng một ảnh (ảnh tải lên, khung hình webcam hoặc khung hình của video) tới hai API chạy độc lập:
   - POST /api/sift : SIFT + RANSAC + màu HSV, tìm mọi tờ trong ảnh (detect_all, giống "Nhận diện tất cả các tờ" của
                      gui.py và bảng "tự tìm mọi tờ" trong README).
   - POST /api/yolo : YOLO11n (results/yolo/yolo11n/weights/best.pt), ngưỡng và kiểu NMS chọn trên tập valid
                      (results/yolo/evaluation_test/results.json).
-Hai API trả cùng định dạng: {"notes": [{"label", "quad", "score", "evidence"}], "total", "ms", "width", "height"}.
+Hai API trả cùng định dạng: {"notes": [{"label", "quad", "score", "evidence"}], "ms", "width", "height"}.
 Mỗi phương pháp có khóa riêng: một yêu cầu SIFT chậm không chặn YOLO.
 
 Mục "Kết hợp YOLO + SIFT" (cùng trang, tách khỏi phần so sánh hai phương pháp) dùng API thứ ba:
@@ -136,7 +136,7 @@ def clip_to_image(quad, w, h):
 
 def response(notes, img, seconds, method, **extra):
     h, w = img.shape[:2]
-    return jsonify({"method": method, "notes": notes, "total": sum(int(n["label"]) for n in notes),
+    return jsonify({"method": method, "notes": notes,
                     "ms": round(seconds * 1000), "width": w, "height": h, **extra})
 
 
@@ -226,8 +226,7 @@ def api_hybrid():
                               "inliers": n, "clahe": False, "pattern": n,
                               "evidence": f"{n} cặp điểm khớp, SIFT toàn ảnh"})
     t2 = time.perf_counter()
-    known = [n for n in notes if n["label"] is not None]
-    return jsonify({"method": "hybrid", "notes": notes, "total": sum(int(n["label"]) for n in known),
+    return jsonify({"method": "hybrid", "notes": notes,
                     "ms": round((t2 - t0) * 1000), "ms_yolo": round((t1 - t0) * 1000),
                     "ms_sift": round((t2 - t1) * 1000), "width": w, "height": h, "flipped": flipped,
                     "fallback": fallback, "yolo_label": use_yolo_label, "yolo_conf": m.yolo_conf})
