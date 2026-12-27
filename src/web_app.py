@@ -203,7 +203,7 @@ def api_hybrid():
                     "yolo_conf": round(p, 3), "inliers": inliers, "clahe": clahe, "pattern": pattern}
             if pred != UNKNOWN:
                 note.update(label=pred, source="sift", agree=pred == ylab,
-                            evidence=f"{inliers} cặp điểm khớp" + (", CLAHE" if clahe else ""))
+                            evidence=(f"{inliers} cặp điểm khớp" if inliers else "theo màu") + (", CLAHE" if clahe else ""))
             elif use_yolo_label and pattern >= YOLO_LABEL_MIN_PATTERN:
                 note.update(label=ylab, source="yolo", agree=None,
                             evidence=f"SIFT thấy hoa văn tờ tiền ({pattern} điểm) nhưng chưa chắc mệnh giá")

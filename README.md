@@ -123,8 +123,10 @@ python src/web_app.py                      # rồi mở http://localhost:5000
 
 Cùng một ảnh được gửi song song tới hai phương pháp, kết quả hiện cạnh nhau để so sánh: **truyền thống** (SIFT +
 RANSAC + màu HSV, tự tìm mọi tờ – như "Nhận diện tất cả các tờ" ở trên) và **học sâu** (YOLO11n, ngưỡng chọn trên
-valid). Mỗi bên vẽ khung lên ảnh, liệt kê từng tờ (số cặp điểm khớp / độ tin cậy), số tờ và thời gian xử lý; thanh
-so sánh cho biết hai kết quả có trùng khớp không và phương pháp nào nhanh hơn bao nhiêu lần.
+valid). Mỗi bên vẽ khung lên ảnh và ghi số tờ; thời gian xử lý hiện bằng hai thanh cùng thang đo. Bảng "Đối chiếu từng
+tờ" ghép tờ của hai phương pháp theo vị trí (IoU ≥ 0,3): mỗi dòng có ảnh cắt, mệnh giá kèm số cặp điểm khớp / độ tin
+cậy và kết luận khớp, khác mệnh giá hay chỉ một bên thấy. Trên máy tính (cửa sổ từ 1180 × 560 px) mọi nội dung nằm
+trong một màn hình; hẹp hơn thì xếp dọc. Nút "Chạy thử ảnh mẫu" nhận diện ngay một ảnh có nhiều tờ.
 
 - **Quét trực tiếp:** camera chạy trong trình duyệt, có khung căn chỉnh ở giữa. "Chụp & nhận diện" xử lý một khung hình;
   "Nhận diện liên tục" cho mỗi phương pháp lấy khung hình mới nhất ngay khi xong lần trước (YOLO cập nhật nhiều lần trong
@@ -134,12 +136,12 @@ so sánh cho biết hai kết quả có trùng khớp không và phương pháp 
   dừng, tua hoặc hết video thì nhận diện khung hình đang đứng. Video được phát trong trình duyệt và không tải lên máy chủ
   (chỉ gửi từng khung hình), nên phải là định dạng trình duyệt đọc được: MP4 (H.264) hoặc WebM. Tệp do
   `realtime.py --record` ghi (MPEG-4 Part 2) cần chuyển sang H.264 trước.
-- **Mục "Kết hợp YOLO + SIFT"** (tab thứ hai ở khung kết quả, tách khỏi phần so sánh; dùng chung ảnh / camera ở khung
+- **Mục "Kết hợp YOLO + SIFT"** (chọn ở đầu trang, tách khỏi phần so sánh; dùng chung ảnh / camera ở khung
   đầu vào, đổi mục thì ảnh đang có được nhận diện lại): YOLO11n định vị từng tờ, SIFT + màu nhận diện mệnh giá trên vùng
   cắt (`POST /api/hybrid`, cùng hàm `Recognizers.classify_crop` và cấu hình chế độ `hybrid` của `realtime.py`: vùng cắt
   ≤ 400 px, luật inlier riêng, cổng bằng chứng, CLAHE dự phòng). Mỗi tờ ghi rõ nguồn của mệnh giá: **SIFT + màu** (khung
-  nét liền, kèm số cặp điểm khớp và nhãn YOLO để đối chiếu; tờ YOLO nhận khác được tô vàng) hoặc **"?"** khi SIFT + màu
-  chưa kết luận (khung xám nét đứt, như `realtime.py`). Nhãn YOLO chỉ được dùng cho khung chưa
+  nét liền, kèm số cặp điểm khớp và nhãn YOLO để đối chiếu; nhãn YOLO khác được gạch chân) hoặc **"?"** khi SIFT + màu
+  chưa kết luận (khung cam nét đứt). Nhãn YOLO chỉ được dùng cho khung chưa
   kết luận khi SIFT đã thấy hoa văn tờ tiền (ứng viên ≥ 8 cặp khớp, khung homography gần chữ nhật) nhưng chưa chắc mệnh
   giá (`YOLO_LABEL_MIN_PATTERN` trong `web_app.py`; tắt công tắc "Dùng nhãn YOLO…" thì luôn hiện "?"). YOLO không thấy
   tờ nào thì thử ảnh xoay 180°, rồi SIFT + màu trên toàn ảnh với cùng cổng bằng chứng. Thời gian được tách thành phần

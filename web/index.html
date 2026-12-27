@@ -6,7 +6,7 @@
   <title>VND Vision AI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <link rel="icon" href="logo.svg" type="image/svg+xml">
 </head>
@@ -16,8 +16,18 @@
       <img src="logo.svg" alt="" class="brand-logo" width="40" height="40">
       <div>
         <h1>VND Vision AI</h1>
-        <p>Nhận diện mệnh giá tiền Việt Nam · truyền thống, học sâu và kết hợp</p>
+        <p>Nhận diện mệnh giá tiền Việt Nam</p>
       </div>
+    </div>
+    <div class="tabs view-tabs" role="tablist" aria-label="Chọn mục">
+      <button role="tab" id="view-tab-compare" aria-selected="true" aria-controls="view-compare">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
+        So sánh hai phương pháp
+      </button>
+      <button role="tab" id="view-tab-hybrid" aria-selected="false" aria-controls="view-hybrid">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+        Kết hợp YOLO + SIFT
+      </button>
     </div>
     <div class="status-pills" aria-live="polite">
       <span class="pill" id="pill-sift"><i></i>SIFT + màu</span>
@@ -27,17 +37,17 @@
 
   <main class="layout">
     <!-- ============ Khu vực đầu vào ============ -->
-    <section class="panel input-zone" aria-labelledby="input-title">
+    <section class="panel card input-zone" aria-labelledby="input-title">
       <div class="panel-head">
         <h2 id="input-title">Đầu vào</h2>
-        <div class="tabs" role="tablist">
+        <div class="tabs" id="input-tabs" role="tablist" aria-label="Chọn nguồn ảnh">
           <button role="tab" id="tab-camera" aria-selected="true" aria-controls="pane-camera">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2.5h6L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.6"/></svg>
-            Quét trực tiếp
+            Camera
           </button>
           <button role="tab" id="tab-upload" aria-selected="false" aria-controls="pane-upload">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-            Tải ảnh lên
+            Ảnh
           </button>
           <button role="tab" id="tab-video" aria-selected="false" aria-controls="pane-video">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3Z"/></svg>
@@ -63,10 +73,11 @@
         </div>
         <div class="controls">
           <button class="btn primary" id="btn-snap" disabled>Chụp &amp; nhận diện</button>
+          <button class="btn ghost" id="btn-demo">Chạy thử ảnh mẫu</button>
           <label class="switch"><input type="checkbox" id="chk-live"><span></span>Nhận diện liên tục</label>
           <label class="switch"><input type="checkbox" id="chk-roi"><span></span>Chỉ xét vùng trong khung</label>
           <select id="sel-camera" class="select" hidden aria-label="Chọn camera"></select>
-          <button class="btn ghost" id="btn-cam-stop" disabled>Tắt camera</button>
+          <button class="btn ghost" id="btn-cam-stop" hidden>Tắt camera</button>
         </div>
         <p class="hint" id="cam-hint">Camera chỉ chạy trên trình duyệt của bạn; khung hình được gửi tới máy chủ của ứng dụng để nhận diện.</p>
       </div>
@@ -88,7 +99,7 @@
           <span class="file-name" id="file-name"></span>
         </div>
         <div class="samples" id="samples" hidden>
-          <span>Thử nhanh với ảnh mẫu:</span>
+          <span>Ảnh mẫu</span>
           <div id="sample-list"></div>
         </div>
       </div>
@@ -121,102 +132,81 @@
         <span class="muted" id="result-source">Chưa có ảnh</span>
       </div>
 
-      <div class="tabs view-tabs" role="tablist" aria-label="Chọn mục">
-        <button role="tab" id="view-tab-compare" aria-selected="true" aria-controls="view-compare">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
-          So sánh hai phương pháp
-        </button>
-        <button role="tab" id="view-tab-hybrid" aria-selected="false" aria-controls="view-hybrid">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
-          Kết hợp YOLO + SIFT
-        </button>
-      </div>
-
       <!-- ============ Mục 1: so sánh SIFT + màu và YOLO11n ============ -->
       <div class="view" id="view-compare" role="tabpanel" aria-labelledby="view-tab-compare">
-      <div class="compare" id="compare">
-        <div class="stat"><span>Truyền thống</span><div id="cmp-sift"><b>—</b></div></div>
-        <div class="stat"><span>YOLO11n</span><div id="cmp-yolo"><b>—</b></div></div>
-        <div class="stat verdict" id="cmp-verdict"><span>So sánh</span><b>—</b></div>
-      </div>
-
-      <div class="methods">
-        <article class="method" id="m-sift" data-state="idle">
-          <header>
-            <div>
-              <span class="tag classic">Truyền thống</span>
-              <h3>SIFT + RANSAC + màu HSV</h3>
-              <p>Đối sánh điểm đặc trưng với ảnh mẫu, kiểm chứng homography, kết hợp màu</p>
-            </div>
-          </header>
-          <div class="canvas-wrap">
-            <canvas></canvas>
-            <div class="placeholder">Kết quả sẽ hiện ở đây</div>
-            <div class="spinner" aria-label="Đang nhận diện"></div>
-          </div>
-          <dl class="metrics">
-            <div><dt>Số tờ</dt><dd data-k="count">—</dd></div>
-            <div><dt>Thời gian</dt><dd data-k="ms">—</dd></div>
+        <div class="summary card">
+          <p class="verdict" id="cmp-verdict" aria-live="polite">Chưa có kết quả để so sánh</p>
+          <dl class="timing" aria-label="Thời gian xử lý">
+            <div class="sift"><dt>SIFT + màu</dt><dd><i id="bar-sift"></i></dd><dd class="num" id="ms-sift">–</dd></div>
+            <div class="yolo"><dt>YOLO11n</dt><dd><i id="bar-yolo"></i></dd><dd class="num" id="ms-yolo">–</dd></div>
           </dl>
-          <ul class="notes"></ul>
-        </article>
-
-        <article class="method" id="m-yolo" data-state="idle">
-          <header>
-            <div>
-              <span class="tag deep">Học sâu</span>
-              <h3>YOLO11n</h3>
-              <p>Mạng phát hiện vật thể một giai đoạn, định vị và phân loại cùng lúc</p>
+        </div>
+        <div class="methods">
+          <article class="method card" id="m-sift" data-state="idle">
+            <header><h3>SIFT + màu</h3><span class="count" data-k="count"></span></header>
+            <p class="desc">Truyền thống: đối sánh điểm đặc trưng với ảnh mẫu, kiểm chứng bằng RANSAC, kết hợp màu HSV</p>
+            <div class="canvas-wrap">
+              <canvas></canvas>
+              <div class="placeholder">Chọn ảnh, video hoặc bật camera để bắt đầu</div>
+              <div class="spinner" aria-label="Đang nhận diện"></div>
             </div>
-          </header>
-          <div class="canvas-wrap">
-            <canvas></canvas>
-            <div class="placeholder">Kết quả sẽ hiện ở đây</div>
-            <div class="spinner" aria-label="Đang nhận diện"></div>
-          </div>
-          <dl class="metrics">
-            <div><dt>Số tờ</dt><dd data-k="count">—</dd></div>
-            <div><dt>Thời gian</dt><dd data-k="ms">—</dd></div>
-          </dl>
-          <ul class="notes"></ul>
-        </article>
-      </div>
+            <p class="error" role="alert" hidden></p>
+          </article>
+          <article class="method card" id="m-yolo" data-state="idle">
+            <header><h3>YOLO11n</h3><span class="count" data-k="count"></span></header>
+            <p class="desc">Học sâu: một mạng nơ-ron vừa định vị vừa phân loại tờ tiền</p>
+            <div class="canvas-wrap">
+              <canvas></canvas>
+              <div class="placeholder">Chọn ảnh, video hoặc bật camera để bắt đầu</div>
+              <div class="spinner" aria-label="Đang nhận diện"></div>
+            </div>
+            <p class="error" role="alert" hidden></p>
+          </article>
+        </div>
+        <div class="card">
+        <div class="table-head"><h3 id="tbl-compare-title">Đối chiếu từng tờ</h3><span class="num" id="tbl-compare-n">0 tờ</span></div>
+        <table class="notes" id="tbl-compare" aria-labelledby="tbl-compare-title">
+          <thead><tr><th scope="col">Tờ tiền</th><th scope="col" class="sift">SIFT + màu</th><th scope="col" class="yolo">YOLO11n</th><th scope="col">Đối chiếu</th></tr></thead>
+          <tbody><tr class="empty"><td colspan="4">Mỗi tờ tìm được sẽ là một dòng ở đây</td></tr></tbody>
+        </table>
+        </div>
       </div>
 
       <!-- ============ Mục 2: phương pháp kết hợp ============ -->
       <div class="view" id="view-hybrid" role="tabpanel" aria-labelledby="view-tab-hybrid" hidden>
-        <ol class="pipeline" aria-label="Các bước của phương pháp kết hợp">
-          <li><b>1. YOLO11n định vị</b><span>Tìm khung bao từng tờ (ngưỡng tin cậy chọn trên tập valid)</span></li>
-          <li><b>2. SIFT + màu nhận diện</b><span>Mỗi vùng cắt được đối sánh với ảnh mẫu, kiểm chứng homography, kết hợp màu HSV</span></li>
-          <li><b>3. Quyết định</b><span>SIFT + màu đủ bằng chứng thì dùng mệnh giá đó; chưa kết luận thì để “?” (theo YOLO chỉ khi SIFT đã thấy hoa văn tờ tiền)</span></li>
-        </ol>
-
-        <article class="method wide" id="m-hybrid" data-state="idle">
-          <header>
-            <div>
-              <span class="tag hybrid">Kết hợp</span>
-              <h3>YOLO11n định vị + SIFT + màu HSV nhận diện</h3>
-              <p>Cùng cấu hình chế độ hybrid của realtime.py: SIFT + màu chỉ nhận mệnh giá khi đủ bằng chứng hình học (đúng 98,99% / 98,44% số tờ được xác nhận trên valid / test)</p>
-            </div>
-          </header>
-          <div class="canvas-wrap">
-            <canvas></canvas>
-            <div class="placeholder">Kết quả sẽ hiện ở đây</div>
-            <div class="spinner" aria-label="Đang nhận diện"></div>
-          </div>
-          <dl class="metrics">
-            <div><dt>Số tờ</dt><dd data-k="count">—</dd></div>
-            <div><dt>Thời gian</dt><dd data-k="ms">—</dd></div>
+        <div class="summary card">
+          <p class="verdict" id="hybrid-summary" aria-live="polite">Chưa có kết quả</p>
+          <dl class="timing" aria-label="Thời gian từng bước">
+            <div class="yolo"><dt>YOLO định vị</dt><dd><i id="bar-h-yolo"></i></dd><dd class="num" id="ms-h-yolo">–</dd></div>
+            <div class="sift"><dt>SIFT + màu</dt><dd><i id="bar-h-sift"></i></dd><dd class="num" id="ms-h-sift">–</dd></div>
           </dl>
-          <p class="hybrid-summary" id="hybrid-summary"></p>
-          <ul class="notes"></ul>
-          <label class="switch"><input type="checkbox" id="chk-yolo-label" checked><span></span>Dùng nhãn YOLO khi SIFT thấy hoa văn tờ tiền nhưng chưa chắc mệnh giá</label>
-        </article>
+        </div>
+          <article class="method wide card" id="m-hybrid" data-state="idle">
+            <header><h3>YOLO định vị, SIFT + màu nhận diện</h3><span class="count" data-k="count"></span></header>
+            <p class="desc"><span class="key ok">Khung nét liền: SIFT + màu đã xác nhận mệnh giá</span> <span class="key wait">Khung nét đứt: SIFT + màu chưa xác nhận</span></p>
+            <div class="canvas-wrap">
+              <canvas></canvas>
+              <div class="placeholder">Chọn ảnh, video hoặc bật camera để bắt đầu</div>
+              <div class="spinner" aria-label="Đang nhận diện"></div>
+            </div>
+            <p class="error" role="alert" hidden></p>
+          </article>
+        <div class="card">
+        <div class="table-head"><h3 id="tbl-hybrid-title">Quyết định cho từng tờ</h3><span class="num" id="tbl-hybrid-n">0 tờ</span></div>
+        <table class="notes" id="tbl-hybrid" aria-labelledby="tbl-hybrid-title">
+          <thead><tr><th scope="col">Tờ tiền</th><th scope="col" class="yolo">1. YOLO đoán</th><th scope="col" class="sift">2. SIFT + màu kiểm tra</th><th scope="col">3. Kết luận</th></tr></thead>
+          <tbody><tr class="empty"><td colspan="4">Mỗi tờ tìm được sẽ là một dòng ở đây</td></tr></tbody>
+        </table>
+        <div class="options">
+        <label class="switch"><input type="checkbox" id="chk-yolo-label" checked><span></span>Dùng nhãn YOLO khi SIFT thấy hoa văn tờ tiền nhưng chưa chắc mệnh giá</label>
+        <p class="hint">Trên tập valid / test, 98,99% / 98,44% số tờ được SIFT + màu xác nhận là đúng mệnh giá.</p>
+        </div>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="foot">Đồ án Thị giác máy tính · Nhóm 06 · Ảnh chỉ được xử lý trong bộ nhớ máy chủ, không lưu lại</footer>
+  <footer class="foot">Đồ án Thị giác máy tính, Nhóm 06. Ảnh chỉ được xử lý trong bộ nhớ máy chủ, không lưu lại.</footer>
 
   <script src="app.js"></script>
 </body>

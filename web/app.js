@@ -1,13 +1,10 @@
 "use strict";
 
-// Màu gần đúng của từng tờ tiền: dùng cho khung và nhãn
-const NOTE_COLOR = {
-  "500": "#c0396b", "1000": "#7a6a2c", "2000": "#8a4b2f", "5000": "#2b56a6", "10000": "#a8740c",
-  "20000": "#1f6db3", "50000": "#b83a73", "100000": "#3f7f25", "200000": "#b0472f", "500000": "#13849a",
-};
+// Màu khung theo phương pháp; mục kết hợp theo việc SIFT + màu đã xác nhận hay chưa
+const BOX_COLOR = { sift: "#f59e0b", yolo: "#60a5fa", ok: "#10b981", wait: "#f59e0b" };
 const METHODS = {
-  sift: { url: "/api/sift", el: document.getElementById("m-sift"), cmp: document.getElementById("cmp-sift"), name: "Truyền thống" },
-  yolo: { url: "/api/yolo", el: document.getElementById("m-yolo"), cmp: document.getElementById("cmp-yolo"), name: "YOLO11n" },
+  sift: { url: "/api/sift", el: document.getElementById("m-sift"), name: "SIFT + màu" },
+  yolo: { url: "/api/yolo", el: document.getElementById("m-yolo"), name: "YOLO11n" },
 };
 const $ = (id) => document.getElementById(id);
 const vnd = (v) => Number(v).toLocaleString("vi-VN") + " đ";
@@ -70,7 +67,7 @@ function selectTab(which) {
   if (which !== "video") clip.pause();
 }
 for (const t of INPUT_TABS) $(`tab-${t}`).onclick = () => selectTab(t);
-document.querySelector(".tabs").addEventListener("keydown", (e) => {
+$("input-tabs").addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
     const i = INPUT_TABS.findIndex((t) => $(`tab-${t}`).getAttribute("aria-selected") === "true");
     const next = INPUT_TABS[(i + (e.key === "ArrowRight" ? 1 : INPUT_TABS.length - 1)) % INPUT_TABS.length];
@@ -110,6 +107,7 @@ $("chk-yolo-label").onchange = () => { if (!state.live) rerun(); };
 function recognizeBoth(blob, bitmap, label) {
   state.sourceLabel = label;
   $("result-source").textContent = label;
+  $("result-source").title = label;
   if (state.input?.blob !== blob) state.input = { blob, bitmap, label, id: ++state.seq };
   state.done[state.view] = state.input.id;
   return Promise.all(activeKeys().map((k) => recognize(k, blob, bitmap)));
@@ -120,6 +118,7 @@ async function recognize(key, blob, bitmap) {
   const m = METHODS[key];
   state.busy[key] = true;
   m.el.dataset.state = "loading";
+  if (!state.live) { state.last[key] = null; updateCompare(); }  // không đối chiếu với kết quả của ảnh trước
   if (m.el.querySelector("canvas").width === 0 || !state.live) drawImageOnly(m.el, bitmap);
   const form = new FormData();
   form.append("image", blob, "frame.jpg");
@@ -127,7 +126,7 @@ async function recognize(key, blob, bitmap) {
     const res = await fetch(m.url, { method: "POST", body: form });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || `Lỗi máy chủ (${res.status})`);
-    state.last[key] = data;
+    state.last[key] = { ...data, bitmap };
     render(key, data, bitmap);
   } catch (err) {
     state.last[key] = null;
@@ -169,7 +168,7 @@ function drawBoxes(el, bitmap, data, items) {
     g.stroke();
     g.setLineDash([]);
     // nhãn: góc trên trái của khung, giữ trong ảnh
-    g.font = `600 ${fs}px "Be Vietnam Pro", "Segoe UI", sans-serif`;
+    g.font = `600 ${fs}px Inter, "Segoe UI", sans-serif`;
     const tw = g.measureText(text).width + fs * 0.8, th = fs * 1.5;
     let x = Math.min(...pts.map((p) => p[0])), y = Math.min(...pts.map((p) => p[1])) - th;
     x = Math.max(0, Math.min(x, c.width - tw));
@@ -178,7 +177,7 @@ function drawBoxes(el, bitmap, data, items) {
     g.beginPath();
     g.roundRect ? g.roundRect(x, y, tw, th, fs * 0.3) : g.rect(x, y, tw, th);
     g.fill();
-    g.fillStyle = "#fff";
+    g.fillStyle = "#0b1120";
     g.textBaseline = "middle";
     g.fillText(text, x + fs * 0.4, y + th / 2);
   });
@@ -186,32 +185,81 @@ function drawBoxes(el, bitmap, data, items) {
 
 function render(key, data, bitmap) {
   const el = METHODS[key].el;
-  el.dataset.state = "done";
+  setDone(el, `${data.notes.length} tờ`);
   drawBoxes(el, bitmap, data, data.notes.map((n) => (
-    { quad: n.quad, text: vnd(n.label), color: NOTE_COLOR[n.label] || "#0f766e" })));
+    { quad: n.quad, text: vnd(n.label), color: BOX_COLOR[key] })));
+}
 
-  setMetric(el, "count", `${data.notes.length} tờ`);
-  setMetric(el, "ms", fmtMs(data.ms));
-  const ol = el.querySelector(".notes");
-  ol.innerHTML = "";
-  if (!data.notes.length) {
-    ol.innerHTML = `<li class="empty">Không tìm thấy tờ tiền nào</li>`;
-    return;
+function setDone(el, count) {
+  el.dataset.state = "done";
+  el.querySelector(".error").hidden = true;
+  el.querySelector('[data-k="count"]').textContent = count;
+}
+
+/* ------------------------------------------------------------------ Bảng từng tờ */
+// Hộp bao [x0, y0, x1, y1] của khung, theo tỷ lệ 0–1 của ảnh
+function boxOf(n, data) {
+  const xs = n.quad.map((p) => p[0] / data.width), ys = n.quad.map((p) => p[1] / data.height);
+  const c = (v) => Math.max(0, Math.min(1, v));
+  return [c(Math.min(...xs)), c(Math.min(...ys)), c(Math.max(...xs)), c(Math.max(...ys))];
+}
+function iou(a, b) {
+  const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  if (w <= 0 || h <= 0) return 0;
+  const area = (r) => (r[2] - r[0]) * (r[3] - r[1]);
+  return (w * h) / (area(a) + area(b) - w * h);
+}
+// Ảnh cắt của tờ tiền, để biết dòng nào ứng với tờ nào trong ảnh
+function cropOf(n, data, bitmap) {
+  const [x0, y0, x1, y1] = boxOf(n, data);
+  const w = Math.max(1, (x1 - x0) * bitmap.width), h = Math.max(1, (y1 - y0) * bitmap.height);
+  const k = Math.min(1, 176 / w, 112 / h);
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(h * k));
+  c.getContext("2d").drawImage(bitmap, x0 * bitmap.width, y0 * bitmap.height, w, h, 0, 0, c.width, c.height);
+  return c;
+}
+// Ô bảng: giá trị chính và dòng giải thích bên dưới
+function cell(main, sub = "", cls = "") {
+  const td = document.createElement("td");
+  if (cls) td.className = cls;
+  const b = document.createElement("b");
+  b.textContent = main;
+  td.append(b);
+  if (sub) {
+    const s = document.createElement("small");
+    s.textContent = sub;
+    td.append(s);
   }
-  data.notes.forEach((n) => {
-    const li = document.createElement("li");
-    li.innerHTML = `<span class="dot" style="background:${NOTE_COLOR[n.label] || "#0f766e"}"></span>`
-      + `<span class="val">${vnd(n.label)}</span><span class="ev">${n.evidence}</span>`;
-    ol.appendChild(li);
-  });
+  return td;
+}
+function fillTable(id, rows, empty) {
+  const body = $(id).tBodies[0];
+  $(`${id}-n`).textContent = `${rows.length} tờ`;
+  body.replaceChildren(...rows.map(({ crop, cells }) => {
+    const tr = document.createElement("tr"), td = document.createElement("td");
+    td.append(crop);
+    tr.append(td, ...cells);
+    return tr;
+  }));
+  if (!rows.length) {
+    const tr = body.insertRow(), td = tr.insertCell();
+    tr.className = "empty";
+    td.colSpan = 4;
+    td.textContent = empty;
+  }
+}
+// Các thanh thời gian dùng chung một thang đo: [[id, ms hoặc null]]
+function setTiming(items) {
+  const max = Math.max(1, ...items.map(([, ms]) => ms || 0));
+  for (const [id, ms] of items) {
+    $(`bar-${id}`).style.width = ms == null ? "0" : `${Math.max(1, (ms / max) * 100)}%`;
+    $(`ms-${id}`).textContent = ms == null ? "–" : fmtMs(ms);
+  }
 }
 
 /* ------------------------------------------------------------------ Kết hợp YOLO + SIFT */
-const SOURCE = {
-  sift: ["SIFT + màu", "sift"], sift_full: ["SIFT toàn ảnh", "sift_full"],
-  yolo: ["theo YOLO", "yolo"], unknown: ["chưa rõ", "unknown"],
-};
-const UNSURE_COLOR = "#8a918e";
 
 async function recognizeHybrid(blob, bitmap) {
   state.busy.hybrid = true;
@@ -240,95 +288,113 @@ function renderHybrid(data, bitmap) {
   el.dataset.state = "done";
   // Khung nét đứt: mệnh giá không do SIFT + màu xác nhận (theo YOLO hoặc "?")
   drawBoxes(el, bitmap, data, data.notes.map((n) => ({
-    quad: n.quad, text: n.label ? vnd(n.label) : "?",
-    color: n.label ? NOTE_COLOR[n.label] || "#0f766e" : UNSURE_COLOR,
+    quad: n.quad, text: n.label ? vnd(n.label) + (n.source === "yolo" ? " (YOLO)" : "") : "?",
+    color: n.source.startsWith("sift") ? BOX_COLOR.ok : BOX_COLOR.wait,
     dashed: !n.source.startsWith("sift"),
   })));
 
-  const known = data.notes.filter((n) => n.label);
-  const unsure = data.notes.length - known.length;
-  setMetric(el, "count", `${known.length} tờ` + (unsure ? ` + ${unsure} ?` : ""));
-  setMetric(el, "ms", fmtMs(data.ms));
-  el.querySelector('[data-k="ms"]').title = `YOLO ${data.ms_yolo} ms · SIFT + màu ${data.ms_sift} ms`;
-
-  const count = (src) => data.notes.filter((n) => n.source === src).length;
+  const known = data.notes.filter((n) => n.label).length;
+  const unsure = data.notes.length - known;
   const disagree = data.notes.filter((n) => n.agree === false).length;
-  let sum = "";
-  if (data.fallback) {
-    sum = `YOLO không thấy tờ nào (kể cả khi xoay ảnh 180°), đã dùng SIFT + màu trên toàn ảnh (${fmtMs(data.ms_sift)}).`;
-  } else if (data.notes.length) {
-    sum = `YOLO tìm ${data.notes.length} tờ (${fmtMs(data.ms_yolo)})${data.flipped ? " trên ảnh xoay 180°" : ""}`
-      + ` · SIFT + màu xác nhận ${count("sift")} tờ (${fmtMs(data.ms_sift)})`
-      + (count("yolo") ? ` · ${count("yolo")} tờ theo nhãn YOLO` : "")
-      + (count("unknown") ? ` · ${count("unknown")} tờ chưa rõ` : "")
-      + (disagree ? ` · <span class="warn">${disagree} tờ YOLO nhận khác SIFT + màu (dùng kết quả SIFT + màu)</span>` : "");
-  }
-  $("hybrid-summary").innerHTML = sum;
+  setDone(el, `${known} tờ` + (unsure ? ` + ${unsure} chưa rõ` : ""));
+  setTiming([["h-yolo", data.ms_yolo], ["h-sift", data.ms_sift]]);
 
-  const ol = el.querySelector(".notes");
-  ol.innerHTML = "";
-  if (!data.notes.length) {
-    ol.innerHTML = `<li class="empty">Không tìm thấy tờ tiền nào</li>`;
-    return;
-  }
-  data.notes.forEach((n) => {
-    const [badge, cls] = SOURCE[n.source];
-    const yolo = n.yolo_label ? `YOLO: ${vnd(n.yolo_label)} (${n.yolo_conf.toFixed(2)})` : "";
-    let ev;
-    if (n.source === "sift") {
-      ev = `${n.inliers} cặp điểm khớp${n.clahe ? ", CLAHE" : ""} · `
-        + (n.agree ? yolo : `<span class="warn">${yolo}</span>`);
-    } else if (n.source === "sift_full") {
-      ev = n.evidence;
-    } else {
-      // Theo YOLO: SIFT thấy hoa văn tờ tiền nhưng chưa chắc mệnh giá. "?": nhãn YOLO chỉ để tham khảo
-      ev = n.source === "yolo" ? `${n.evidence} · ${yolo}` : `SIFT + màu chưa kết luận · ${yolo.replace("YOLO:", "YOLO đoán")}`;
-    }
-    const color = n.label ? NOTE_COLOR[n.label] || "#0f766e" : UNSURE_COLOR;
-    const li = document.createElement("li");
-    if (n.agree === false) li.className = "disagree";
-    li.innerHTML = `<span class="dot" style="background:${color}"></span>`
-      + `<span class="val">${n.label ? vnd(n.label) : "?"}</span><span class="badge ${cls}">${badge}</span>`
-      + `<span class="ev">${ev}</span>`;
-    ol.appendChild(li);
-  });
+  const sum = $("hybrid-summary");
+  sum.className = "verdict" + (unsure || disagree ? " diff" : known ? " same" : "");
+  sum.textContent = !data.notes.length ? "Không tìm thấy tờ tiền nào"
+    : `Nhận được mệnh giá ${known}/${data.notes.length} tờ`;
+  const more = [];
+  if (data.fallback) more.push("YOLO không thấy tờ nào, kể cả khi xoay ảnh 180°, nên SIFT + màu tìm trên toàn ảnh.");
+  if (data.flipped) more.push("YOLO tìm thấy tờ tiền trên ảnh xoay 180°.");
+  if (disagree) more.push(`YOLO đoán khác ở ${disagree} tờ, dùng kết quả của SIFT + màu.`);
+  if (more.length) sum.append(small(more.join(" ")));
+
+  fillTable("tbl-hybrid", data.notes.map((n) => {
+    const bySift = n.source.startsWith("sift");
+    const yolo = n.yolo_label ? cell(vnd(n.yolo_label), `độ tin cậy ${n.yolo_conf.toFixed(2)}`, n.agree === false ? "off" : "")
+      : cell("Không thấy", "", "none");
+    const sift = n.source === "sift" ? cell(vnd(n.label), `${n.inliers ? `${n.inliers} cặp khớp` : "theo màu"}${n.clahe ? ", tăng tương phản" : ""}`)
+      : n.source === "sift_full" ? cell(vnd(n.label), n.evidence)
+        : cell("Chưa kết luận", n.source === "yolo" ? n.evidence : "", "none");
+    const end = !n.label ? cell("Chưa rõ", "Chưa đủ bằng chứng", "diff")
+      : cell(vnd(n.label), bySift ? "Đã xác nhận" : "Theo nhãn YOLO", bySift ? "same" : "");
+    return { crop: cropOf(n, data, bitmap), cells: [yolo, sift, end] };
+  }), "Không tìm thấy tờ tiền nào trong ảnh này");
+}
+
+function small(text) {
+  const s = document.createElement("small");
+  s.textContent = text;
+  return s;
 }
 
 function renderError(key, msg, bitmap) {
   const el = elOf(key);
+  setDone(el, "");
   el.dataset.state = "error";
   if (bitmap) drawImageOnly(el, bitmap);
-  for (const k of ["count", "ms"]) setMetric(el, k, "—");
-  if (key === "hybrid") $("hybrid-summary").innerHTML = "";
-  el.querySelector(".notes").innerHTML = `<li class="error">${msg}</li>`;
+  const p = el.querySelector(".error");
+  p.textContent = `Không nhận diện được: ${msg}`;
+  p.hidden = false;
+  if (key === "hybrid") {
+    $("hybrid-summary").className = "verdict";
+    $("hybrid-summary").textContent = "Chưa có kết quả";
+    setTiming([["h-yolo", null], ["h-sift", null]]);
+    fillTable("tbl-hybrid", [], "Chưa có kết quả cho ảnh này");
+  }
 }
 
-function setMetric(el, k, v) {
-  el.querySelector(`[data-k="${k}"]`).textContent = v;
-}
-
-function summary(d) {
-  if (!d) return "<b>—</b>";
-  const labels = [...new Set(d.notes.map((n) => n.label))].sort((a, b) => a - b);
-  return `<b>${d.notes.length} tờ</b><small>${labels.map(vnd).join(", ")}</small>`;
+// Ghép tờ của hai phương pháp: cùng khung hình thì theo vị trí (IoU), khác khung hình (đang nhận diện liên tục) thì
+// theo mệnh giá vì tờ tiền có thể đã di chuyển
+function pairNotes(a, b) {
+  const cand = [];
+  a.notes.forEach((x, i) => b.notes.forEach((y, k) => {
+    const s = a.bitmap === b.bitmap ? iou(boxOf(x, a), boxOf(y, b)) : Number(x.label === y.label);
+    if (s >= 0.3) cand.push([s, i, k]);
+  }));
+  cand.sort((p, q) => q[0] - p[0]);
+  const ua = new Set(), ub = new Set(), pairs = [];
+  for (const [, i, k] of cand) {
+    if (ua.has(i) || ub.has(k)) continue;
+    ua.add(i);
+    ub.add(k);
+    pairs.push([a.notes[i], b.notes[k]]);
+  }
+  a.notes.forEach((x, i) => ua.has(i) || pairs.push([x, null]));
+  b.notes.forEach((y, k) => ub.has(k) || pairs.push([null, y]));
+  return pairs;
 }
 
 function updateCompare() {
   const a = state.last.sift, b = state.last.yolo;
-  METHODS.sift.cmp.innerHTML = summary(a);
-  METHODS.yolo.cmp.innerHTML = summary(b);
+  setTiming([["sift", a?.ms], ["yolo", b?.ms]]);
   const v = $("cmp-verdict");
-  v.className = "stat verdict";
+  v.className = "verdict";
   if (!a || !b) {
-    v.innerHTML = "<span>So sánh</span><b>—</b>";
+    const busy = state.busy.sift || state.busy.yolo;
+    v.textContent = busy ? "Đang nhận diện…" : "Chưa đủ kết quả để so sánh";
+    fillTable("tbl-compare", [], busy ? "Chờ đủ kết quả của hai phương pháp để đối chiếu" : "Chưa có kết quả cho ảnh này");
     return;
   }
-  const key = (d) => d.notes.map((n) => n.label).sort().join(",");
-  const same = key(a) === key(b);
-  const faster = a.ms > b.ms ? ["YOLO11n", a.ms / Math.max(b.ms, 1)] : ["Truyền thống", b.ms / Math.max(a.ms, 1)];
-  v.classList.add(same ? "same" : "diff");
-  v.innerHTML = `<span>So sánh</span><b>${same ? "Kết quả trùng khớp" : "Kết quả khác nhau"}</b>`
-    + `<small>${faster[0]} nhanh hơn ×${faster[1].toFixed(1)}</small>`;
+  const pairs = pairNotes(a, b);
+  const same = pairs.filter(([x, y]) => x && y && x.label === y.label).length;
+  if (!pairs.length) v.textContent = "Cả hai không tìm thấy tờ tiền nào";
+  else {
+    v.classList.add(same === pairs.length ? "same" : "diff");
+    v.textContent = same === pairs.length ? `Hai phương pháp khớp cả ${same} tờ` : `Hai phương pháp khớp ${same}/${pairs.length} tờ`;
+  }
+  const fast = a.ms > b.ms ? ["YOLO11n", a.ms / Math.max(b.ms, 1)] : ["SIFT + màu", b.ms / Math.max(a.ms, 1)];
+  v.append(small(`${fast[0]} nhanh hơn ${fast[1].toFixed(1).replace(".", ",")} lần`));
+
+  const one = (n, off) => (n ? cell(vnd(n.label), n.evidence.replace("cặp điểm khớp", "cặp khớp"), off ? "off" : "") : cell("Không thấy", "", "none"));
+  fillTable("tbl-compare", pairs.map(([x, y]) => {
+    const ok = x && y && x.label === y.label;
+    return {
+      crop: x && !y ? cropOf(x, a, a.bitmap) : cropOf(y, b, b.bitmap),
+      cells: [one(x, y && !ok), one(y, x && !ok),
+        ok ? cell("Khớp", "", "same") : cell(x && y ? "Khác mệnh giá" : `Chỉ ${x ? "SIFT" : "YOLO"} thấy`, "", "diff")],
+    };
+  }), "Không tìm thấy tờ tiền nào trong ảnh này");
 }
 
 /* ------------------------------------------------------------------ Tải ảnh lên */
@@ -363,6 +429,13 @@ async function useFile(file) {
   await runFile();
 }
 $("btn-run").onclick = runFile;
+// Chạy thử: nhận diện một ảnh mẫu có nhiều tờ
+$("btn-demo").onclick = () => {
+  const s = document.querySelector('.sample[title^="nhieu_to"]') || document.querySelector(".sample");
+  if (!s) return;
+  selectTab("upload");
+  s.click();
+};
 
 async function runFile() {
   if (!currentFile || anyBusy()) return;
@@ -370,7 +443,11 @@ async function runFile() {
   try {
     bitmap = await createImageBitmap(currentFile, { imageOrientation: "from-image" });
   } catch {
-    for (const k of Object.keys(METHODS)) renderError(k, "Trình duyệt không đọc được ảnh này", null);
+    for (const k of activeKeys()) {
+      state.last[k] = null;
+      renderError(k, "trình duyệt không đọc được ảnh này", null);
+    }
+    updateCompare();
     return;
   }
   // Gửi đúng ảnh đã xoay theo EXIF để máy chủ và trình duyệt cùng hệ tọa độ
@@ -474,7 +551,7 @@ async function startCamera(deviceId) {
   await video.play();
   $("cam-stage").classList.add("on");
   $("btn-snap").disabled = false;
-  $("btn-cam-stop").disabled = false;
+  $("btn-cam-stop").hidden = false;
   $("cam-hint").textContent = "Đặt tờ tiền vào khung rồi bấm \"Chụp & nhận diện\", hoặc bật nhận diện liên tục.";
   await listCameras();
 }
@@ -486,7 +563,7 @@ function stopCamera() {
   video.srcObject = null;
   $("cam-stage").classList.remove("on");
   $("btn-snap").disabled = true;
-  $("btn-cam-stop").disabled = true;
+  $("btn-cam-stop").hidden = true;
 }
 
 async function listCameras() {
