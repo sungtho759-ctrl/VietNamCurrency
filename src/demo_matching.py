@@ -4,6 +4,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import sys
 
+# Dùng chung ngưỡng với hệ thống chính: RANSAC 12 px, tối thiểu 8 inlier
+from evaluate_sift import MIN_INLIERS, MIN_RATIO, RANSAC_THRESH
+
 # In được tiếng Việt cả khi chạy trong IDE hoặc chuyển hướng đầu ra trên Windows
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -63,7 +66,7 @@ dst = np.float32([
 ]).reshape(-1, 1, 2)
 
 # Ước lượng phép biến đổi, đồng thời lọc cặp khớp sai
-H, mask = cv2.findHomography(src, dst, cv2.RANSAC, 5.0)
+H, mask = cv2.findHomography(src, dst, cv2.RANSAC, RANSAC_THRESH)
 
 if H is None or mask is None:
     raise ValueError("Không tìm được phép biến đổi phù hợp")
@@ -72,8 +75,8 @@ inliers = mask.ravel().tolist()
 count = sum(inliers)
 ratio = count / len(good_matches)
 
-# Ngưỡng thử ban đầu, cần điều chỉnh trên tập valid
-if count < 12 or ratio < 0.5:
+# Ngưỡng đã chọn trên tập valid (xem tune_thresholds.py)
+if count < MIN_INLIERS or ratio < MIN_RATIO:
     print(
         f"Không khớp ảnh mẫu: "
         f"{count} cặp hợp lệ, tỷ lệ {ratio:.1%}"
