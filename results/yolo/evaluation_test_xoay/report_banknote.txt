@@ -1,0 +1,28 @@
+===== Banknote (cắt bbox) (568 mẫu) =====
+Accuracy (không xác định tính là sai): 1.76%
+Tỷ lệ đưa ra kết quả:                  1.76%
+Accuracy trên mẫu có kết quả:          100.00%
+Thời gian trung bình / mẫu:            0 ms
+
+       Lớp  Precision   Recall       F1   Số mẫu
+       500      0.00%    0.00%    0.00%       10
+      1000      0.00%    0.00%    0.00%       68
+      2000      0.00%    0.00%    0.00%       61
+      5000    100.00%    7.35%   13.70%       68
+     10000      0.00%    0.00%    0.00%       57
+     20000    100.00%    1.49%    2.94%       67
+     50000      0.00%    0.00%    0.00%       60
+    100000      0.00%    0.00%    0.00%       61
+    200000    100.00%    1.61%    3.17%       62
+    500000    100.00%    5.56%   10.53%       54
+  Macro F1                        3.03%
+
+Các cặp nhầm nhiều nhất (thật -> dự đoán):
+     1000 -> khong_xd 68
+    20000 -> khong_xd 66
+     5000 -> khong_xd 63
+     2000 -> khong_xd 61
+   100000 -> khong_xd 61
+   200000 -> khong_xd 61
+    50000 -> khong_xd 60
+    10000 -> khong_xd 57

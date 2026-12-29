@@ -360,10 +360,16 @@ gian trên CPU i5-12450H.
 ```
 pip install -r requirements_yolo.txt
 python src/yolo_prepare.py --zip   # đổi nhãn COCO sang YOLO -> data/dataset_yolo/ (+ colab_yolo/dataset_yolo.zip)
-python src/yolo_train.py           # huấn luyện (nên dùng GPU, hoặc notebook colab_yolo/train_yolo_colab.ipynb)
+python src/yolo_train.py           # huấn luyện -> results/yolo/yolo11n_xoay/ (nên dùng GPU, hoặc notebook colab_yolo/)
 python src/yolo_evaluate.py        # đánh giá -> results/yolo/evaluation_test/
 python src/compare_boxes.py        # recall theo kích thước tờ, hình đối chiếu
 ```
+
+**Thử thêm phép xoay bội 90°** (`--xoay`, mặc định 0,5, trong `yolo_train.py` và notebook; kết quả ở `results/yolo/yolo11n_xoay/`,
+`evaluation_test_xoay/`, so sánh bằng `python src/yolo_rotation_test.py`). F1 tự tìm mọi tờ: valid 92,47% → 92,12%; test (228 ảnh)
+93,38% → 93,84%; test xoay 90° / 180° / 270°: 90,69 / 91,33 / 91,21% → 92,64 / 91,67 / 91,53%. Khoảng tin cậy 95% của các chênh lệch
+test gốc và xoay 90° đều chứa 0, và F1 valid không cao hơn, nên mô hình chính vẫn là `yolo11n` (không có phép xoay; huấn luyện lại bằng
+`--xoay 0 --ten yolo11n`). Mọi số liệu dưới đây là của `yolo11n`.
 
 **Kết quả trên tập test** (219 ảnh gốc của bộ dữ liệu, giống các bảng SIFT + màu; 10 ảnh tờ 500 báo cáo riêng ở dưới):
 
